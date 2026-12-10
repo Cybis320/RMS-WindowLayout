@@ -15,6 +15,10 @@ It combines three pieces:
 3. A small **layout watcher** that re-applies the layout whenever a station
    window (re)appears, with no changes to RMS itself.
 
+On a **Wayland** session (the only kind GNOME offers from Ubuntu 25.10 on)
+pieces 2 and 3 are replaced by a small **GNOME Shell extension** that applies
+the same generated layout — see [Wayland](#wayland).
+
 ## Quick start
 
 One line — clones (or updates) the repo into `~/source/CC_Utils/window_layout` and runs the installer:
@@ -103,6 +107,37 @@ It's safe to pass everywhere: gnome-terminal warns and falls back to its default
 if the `StartCapture` profile is missing, and other terminals (`lxterminal`,
 `kitty`, `foot`, `tmux`) ignore it.
 
+## Wayland
+
+On Wayland no outside program can list or move another program's windows, so
+devilspie2 and the `xprop` watcher see nothing. The installer detects a Wayland
+session and instead enables the bundled GNOME Shell extension
+`rms-window-layout@cybis320.github.io`, which runs inside the compositor:
+
+- `generate_layout.sh` writes the same positions to
+  `~/.config/rms-window-layout/layout.json`.
+- The extension places every window whose title is in that file when it
+  opens or is renamed, and again 1.5 s and 10 s later for programs that resize
+  themselves during startup. It handles reboot, `GRMSUpdater.sh` restarts and
+  manual relaunches alike, so no watcher runs.
+- Rewriting the file re-applies the layout to the windows already open; that
+  is all the **Realign Windows** shortcut does here.
+- At login the watcher autostart entry only regenerates the layout (new
+  stations, a different monitor) and exits; the devilspie2 entry does nothing.
+
+**After the first install, log out and back in** (or reboot): a Wayland session
+only loads a newly installed extension at login. Check it with
+`gnome-extensions info rms-window-layout@cybis320.github.io`.
+
+Notes:
+
+- GNOME Shell 46–50 only. Other Wayland desktops are not supported.
+- A window never gets smaller than its program allows. Ptyxis, the default
+  terminal from Ubuntu 25.10, has a minimum height of about 300 px, so with
+  many stations on a 1080-line screen the rows keep their positions but overlap.
+- Stations already installed on Wayland get the extension's files from the
+  hourly updater, but it is only enabled by running `install.sh` again.
+
 ## What gets installed
 
 | Path | Purpose |
@@ -116,6 +151,8 @@ if the `StartCapture` profile is missing, and other terminals (`lxterminal`,
 | `~/Desktop/RealignWindows.desktop`            | Manual "Realign Windows" shortcut. |
 | crontab line `# cc-utils-update`              | Hourly auto-update (shared by all CC utilities). |
 | gnome-terminal profile `StartCapture`         | Fixed window size/font for capture terminals. |
+| `~/.config/rms-window-layout/layout.json`     | The same generated layout, for the GNOME Shell extension (Wayland). |
+| `~/.local/share/gnome-shell/extensions/rms-window-layout@cybis320.github.io/` | The extension (enabled on Wayland sessions only). |
 
 The watcher logs to `~/.config/devilspie2/watcher.log`.
 
@@ -125,8 +162,8 @@ The watcher logs to `~/.config/devilspie2/watcher.log`.
   `--title`** (e.g. `gnome-terminal --profile=StartCapture --title=US005A …`),
   which is the standard RMS multi-cam autostart pattern. The layout keys off
   those titles.
-- X11 (the layout tooling uses `xprop` / `xdpyinfo` / `devilspie2`; Wayland is
-  not supported).
+- An X11 session (placed with `xprop` / `xdpyinfo` / `devilspie2`), or GNOME
+  Shell on Wayland (placed by the bundled extension).
 - Installed automatically if missing: `devilspie2`, `x11-utils`, `dconf-cli`.
 
 ## Customizing

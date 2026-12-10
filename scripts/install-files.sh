@@ -71,6 +71,22 @@ put_entry() {
     echo "  updated $dst"
 }
 
+# The GNOME Shell extension that places windows on Wayland. Installed wherever
+# GNOME Shell is, and inert until setup.sh enables it. A running shell keeps
+# the copy it loaded at login.
+EXT_UUID="rms-window-layout@cybis320.github.io"
+put_extension() {
+    local src="$REPO_DIR/extension/$EXT_UUID" f
+    local dst="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/$EXT_UUID"
+    command -v gnome-shell >/dev/null 2>&1 || return 0
+    mkdir -p "$dst"
+    for f in metadata.json extension.js; do
+        cmp -s "$src/$f" "$dst/$f" && continue
+        cp "$src/$f" "$dst/$f.new" && mv -f "$dst/$f.new" "$dst/$f"
+        echo "  updated $dst/$f"
+    done
+}
+
 put_script generate_layout.sh
 put_script realign_windows.sh
 put_script rms-layout-watcher.sh
@@ -78,3 +94,4 @@ put_entry RealignWindows.desktop "$CONFIG_DIR"
 chmod +x "$CONFIG_DIR/RealignWindows.desktop"
 put_entry devilspie2.desktop "$AUTOSTART_DIR"
 put_entry rms-layout-watcher.desktop "$AUTOSTART_DIR"
+put_extension

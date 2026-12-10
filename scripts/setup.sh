@@ -5,11 +5,14 @@
 #
 # What it does:
 #   1. Installs dependencies (devilspie2, x11-utils, dconf-cli)
+#      On a GNOME Wayland session devilspie2 cannot see any window; a GNOME
+#      Shell extension shipped here does its job, and the watcher's, instead.
 #   2. Imports the "StartCapture" gnome-terminal profile (fixed size/font)
 #   3. Copies the layout scripts to ~/.config/devilspie2/
 #   4. Installs autostart entries for devilspie2 and the layout watcher
 #   5. Creates a "Realign Windows" desktop shortcut
 #   6. Generates the initial layout and starts devilspie2 + the watcher
+#      (Wayland: enables the extension, which loads at the next login)
 #   7. Schedules the shared hourly cc-utils updater
 #
 # Re-running it is safe (idempotent): existing pieces are refreshed in place.
@@ -26,6 +29,10 @@ AUTOSTART_DIR="$HOME/.config/autostart"
 DESKTOP_DIR="$HOME/Desktop"
 PROFILE_NAME="StartCapture"
 PROFILES_PATH="/org/gnome/terminal/legacy/profiles:"
+EXT_UUID="rms-window-layout@cybis320.github.io"
+
+WAYLAND=0
+[ "${XDG_SESSION_TYPE:-}" = wayland ] && WAYLAND=1
 
 echo "=== RMS Window Layout Installer ==="
 echo ""
@@ -34,7 +41,7 @@ echo ""
 # 1. Dependencies
 # ---------------------------------------------------------------------------
 need=()
-command -v devilspie2 >/dev/null 2>&1 || need+=(devilspie2)
+[ "$WAYLAND" = 1 ] || command -v devilspie2 >/dev/null 2>&1 || need+=(devilspie2)
 command -v xprop      >/dev/null 2>&1 || need+=(x11-utils)
 command -v xdpyinfo   >/dev/null 2>&1 || need+=(x11-utils)
 command -v dconf      >/dev/null 2>&1 || need+=(dconf-cli)
@@ -185,7 +192,30 @@ echo "Generating initial layout..."
     echo "Set up your station autostart entries, then run install.sh again." >&2
 }
 
-if [ -n "${DISPLAY:-}" ]; then
+if [ "$WAYLAND" = 1 ]; then
+    if command -v gnome-shell >/dev/null 2>&1 && command -v gsettings >/dev/null 2>&1; then
+        # Not `gnome-extensions enable`: it refuses an extension the running
+        # shell has not discovered yet, which on Wayland is every new one.
+        cur="$(gsettings get org.gnome.shell enabled-extensions)"
+        case "$cur" in
+            *"'$EXT_UUID'"*) ;;
+            "@as []"|"[]")   gsettings set org.gnome.shell enabled-extensions "['$EXT_UUID']" ;;
+            *)               gsettings set org.gnome.shell enabled-extensions "${cur%]}, '$EXT_UUID']" ;;
+        esac
+        if gnome-extensions info "$EXT_UUID" 2>/dev/null | grep -qE 'State: (ACTIVE|ENABLED)'; then
+            echo "RMS Window Layout extension is running."
+            EXT_NOTE="the extension is running; a new version of it takes effect at next login"
+        else
+            echo "RMS Window Layout extension installed and enabled."
+            echo "  >>> Log out and back in (or reboot) to load it: a Wayland session"
+            echo "  >>> only picks up a new extension at login."
+            EXT_NOTE="LOG OUT AND BACK IN to load the extension"
+        fi
+    else
+        echo "WARNING: this Wayland session is not GNOME Shell — windows cannot be placed here." >&2
+        EXT_NOTE="not supported on this desktop"
+    fi
+elif [ -n "${DISPLAY:-}" ]; then
     echo "Starting devilspie2 and the layout watcher..."
     pkill devilspie2 2>/dev/null || true
     sleep 0.5
@@ -209,8 +239,13 @@ cc_mark_applied "$REPO_DIR"
 
 echo ""
 echo "=== Installation complete ==="
-echo "  • devilspie2 and the layout watcher auto-start on login."
-echo "  • The watcher re-aligns windows after reboot or GRMSUpdater restarts."
+if [ "$WAYLAND" = 1 ]; then
+    echo "  • Wayland session: the RMS Window Layout GNOME Shell extension places"
+    echo "    the windows as they open ($EXT_NOTE)."
+else
+    echo "  • devilspie2 and the layout watcher auto-start on login."
+    echo "  • The watcher re-aligns windows after reboot or GRMSUpdater restarts."
+fi
 echo "  • Use the 'Realign Windows' desktop shortcut to re-apply manually."
 echo "  • Watcher log: $CONFIG_DIR/watcher.log"
 echo "  • Updates arrive hourly (cc-utils updater); a new watcher takes effect at next login."

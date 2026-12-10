@@ -29,6 +29,21 @@ rm -f "$CONFIG_DIR/generate_layout.sh" \
       "$CONFIG_DIR/watcher.log" \
       "$CONFIG_DIR/.watcher.lock"
 rmdir "$CONFIG_DIR" 2>/dev/null || true
+
+# The GNOME Shell extension (Wayland sessions) and its layout
+EXT_UUID="rms-window-layout@cybis320.github.io"
+if command -v gsettings >/dev/null 2>&1; then
+    cur="$(gsettings get org.gnome.shell enabled-extensions 2>/dev/null || true)"
+    case "$cur" in
+        *"'$EXT_UUID'"*)
+            new="$(printf '%s' "${cur//\'$EXT_UUID\'/}" \
+                | sed -E "s/,[[:space:]]*,/,/g; s/\[[[:space:]]*,[[:space:]]*/[/; s/,[[:space:]]*\]/]/")"
+            [ "$new" = "[]" ] && new="@as []"
+            gsettings set org.gnome.shell enabled-extensions "$new" ;;
+    esac
+fi
+rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/$EXT_UUID"
+rm -rf "$HOME/.config/rms-window-layout"
 echo "Removed scripts, autostart entries, and desktop shortcut."
 
 if [ "${1:-}" = "--remove-profile" ] && command -v dconf >/dev/null 2>&1; then

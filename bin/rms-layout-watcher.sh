@@ -27,6 +27,15 @@ LUA="$CONFIG_DIR/rms_stations.lua"
 LOG="$CONFIG_DIR/watcher.log"
 LOCK="$CONFIG_DIR/.watcher.lock"
 
+# On Wayland there is no X11 window list to watch: the GNOME Shell extension
+# sees every new window itself. All that is left to do at login is bring the
+# layout up to date with the current autostart entries and screen.
+if [ "${XDG_SESSION_TYPE:-}" = wayland ]; then
+    echo "$(date '+%F %T') Wayland session — regenerating the layout for the extension, no watcher needed" >> "$LOG"
+    "$CONFIG_DIR/generate_layout.sh" >> "$LOG" 2>&1
+    exit 0
+fi
+
 POLL=${RMS_LAYOUT_POLL:-3}
 DEBOUNCE=${RMS_LAYOUT_DEBOUNCE:-6}
 STARTUP=${RMS_LAYOUT_STARTUP:-12}

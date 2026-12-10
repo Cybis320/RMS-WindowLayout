@@ -1,0 +1,7 @@
+{
+  "uuid": "rms-window-layout@cybis320.github.io",
+  "name": "RMS Window Layout",
+  "description": "Places RMS station and utility windows by title, from the layout that generate_layout.sh writes. The Wayland counterpart of the devilspie2 rules.",
+  "url": "https://github.com/Cybis320/RMS-WindowLayout",
+  "shell-version": ["46", "47", "48", "49", "50"]
+}
