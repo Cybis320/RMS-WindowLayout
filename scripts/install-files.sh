@@ -26,21 +26,28 @@ CC_TOOL=window_layout
 
 mkdir -p "$CONFIG_DIR" "$AUTOSTART_DIR"
 
-# Launchers carry the checkout's icon.png (absolute path) in the shared style.
-render_entry() { sed "s|^Icon=.*|Icon=$REPO_DIR/icon.png|"; }
+# Launchers carry the checkout's icon.png (absolute path) in the shared style,
+# and the home directory spelled out: a terminal started for a Terminal=true
+# launcher (Ptyxis) takes "$HOME" in Exec for a variable of its own and runs
+# nothing. render_entry_v1 is how launchers were installed before that, kept
+# so those copies still count as shipped.
+render_entry_v1() { sed "s|^Icon=.*|Icon=$REPO_DIR/icon.png|"; }
+render_entry() { sed -e "s|^Icon=.*|Icon=$REPO_DIR/icon.png|" -e "/^Exec=/s|\$HOME|$HOME|g"; }
 
 # True when installed file $1 is byte-identical to some committed version of
 # repo path $2, as installed (raw, or for launchers also icon-rendered).
 shipped() {
-    local dst="$1" path="$2" have c
+    local dst="$1" path="$2" have c r
     [ -f "$dst" ] || return 0
     have="$(git hash-object "$dst")"
     for c in $(git -C "$REPO_DIR" log --format=%H -- "$path"); do
         [ "$(git -C "$REPO_DIR" rev-parse -q --verify "$c:$path" 2>/dev/null)" = "$have" ] && return 0
         case "$path" in
             *.desktop)
-                [ "$(git -C "$REPO_DIR" show "$c:$path" 2>/dev/null | render_entry | git hash-object --stdin)" = "$have" ] \
-                    && return 0 ;;
+                for r in render_entry render_entry_v1; do
+                    [ "$(git -C "$REPO_DIR" show "$c:$path" 2>/dev/null | $r | git hash-object --stdin)" = "$have" ] \
+                        && return 0
+                done ;;
         esac
     done
     return 1

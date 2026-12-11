@@ -114,16 +114,20 @@ devilspie2 and the `xprop` watcher see nothing. The installer detects a Wayland
 session and instead enables the bundled GNOME Shell extension
 `rms-window-layout@cybis320.github.io`, which runs inside the compositor:
 
-- `generate_layout.sh` writes the same positions to
-  `~/.config/rms-window-layout/layout.json`.
-- The extension places every window whose title is in that file when it
+- `generate_layout.sh` writes the list of station, utility and plot windows
+  to `~/.config/rms-window-layout/layout.json`.
+- The extension works the positions out itself, inside the primary monitor's
+  work area (the screen minus the top bar and the dock), so nothing lands
+  under either. A different monitor or resolution, or a moved dock, re-lays
+  the windows out at once.
+- It places every window whose title is in that file when it
   opens or is renamed, and again 1.5 s and 10 s later for programs that resize
   themselves during startup. It handles reboot, `GRMSUpdater.sh` restarts and
   manual relaunches alike, so no watcher runs.
 - Rewriting the file re-applies the layout to the windows already open; that
   is all the **Realign Windows** shortcut does here.
 - At login the watcher autostart entry only regenerates the layout (new
-  stations, a different monitor) and exits; the devilspie2 entry does nothing.
+  stations) and exits; the devilspie2 entry does nothing.
 
 **After the first install, log out and back in** (or reboot): a Wayland session
 only loads a newly installed extension at login. Check it with
@@ -133,8 +137,11 @@ Notes:
 
 - GNOME Shell 46–50 only. Other Wayland desktops are not supported.
 - A window never gets smaller than its program allows. Ptyxis, the default
-  terminal from Ubuntu 25.10, has a minimum height of about 300 px, so with
-  many stations on a 1080-line screen the rows keep their positions but overlap.
+  terminal from Ubuntu 25.10, has a minimum height of 294 px, so more than
+  four stations on a 1440-line screen (three on 1080) do not fit without
+  overlap. The extension notices, and spreads the rows evenly so each covers
+  the same strip of the one above and the last ends at the bottom of the
+  screen. A terminal without that minimum (`lxterminal`) tiles cleanly.
 - Stations already installed on Wayland get the extension's files from the
   hourly updater, but it is only enabled by running `install.sh` again.
 
@@ -151,7 +158,7 @@ Notes:
 | `~/Desktop/RealignWindows.desktop`            | Manual "Realign Windows" shortcut. |
 | crontab line `# cc-utils-update`              | Hourly auto-update (shared by all CC utilities). |
 | gnome-terminal profile `StartCapture`         | Fixed window size/font for capture terminals. |
-| `~/.config/rms-window-layout/layout.json`     | The same generated layout, for the GNOME Shell extension (Wayland). |
+| `~/.config/rms-window-layout/layout.json`     | The windows to place, for the GNOME Shell extension (Wayland), which positions them. |
 | `~/.local/share/gnome-shell/extensions/rms-window-layout@cybis320.github.io/` | The extension (enabled on Wayland sessions only). |
 
 The watcher logs to `~/.config/devilspie2/watcher.log`.

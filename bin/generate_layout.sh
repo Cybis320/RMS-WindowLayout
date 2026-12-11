@@ -1,7 +1,8 @@
 #!/bin/bash
-# Generate the window layout from autostart .desktop files and screen size:
-# rms_stations.lua for devilspie2 (X11 sessions) and layout.json for the GNOME
-# Shell extension (Wayland sessions). Both hold the same positions.
+# Generate the window layout from autostart .desktop files:
+# rms_stations.lua for devilspie2 (X11 sessions; positions worked out here
+# from the screen size) and layout.json for the GNOME Shell extension (Wayland
+# sessions; the list of windows, which the extension positions itself).
 # Usage: ./generate_layout.sh [chars_wide] [font_pixel_width]
 #   chars_wide       - terminal column count (default: 229)
 #   font_pixel_width - pixel width per character (default: 6)
@@ -13,21 +14,20 @@ LUA_FILE="$HOME/.config/devilspie2/rms_stations.lua"
 EXT_DIR="$HOME/.config/rms-window-layout"
 JSON_FILE="$EXT_DIR/layout.json"
 
-# Get screen dimensions. On Wayland the extension records them (in the pixels
-# it places windows in); xdpyinfo only sees XWayland, which can be scaled.
-SCREEN_W=""
-SCREEN_H=""
-if [ "${XDG_SESSION_TYPE:-}" = wayland ] && [ -r "$EXT_DIR/screen" ]; then
-    read -r SCREEN_W SCREEN_H < "$EXT_DIR/screen"
-fi
-if [ -z "$SCREEN_W" ] || [ -z "$SCREEN_H" ]; then
-    SCREEN_W=$(xdpyinfo 2>/dev/null | awk '/dimensions:/{split($2,a,"x"); print a[1]}')
-    SCREEN_H=$(xdpyinfo 2>/dev/null | awk '/dimensions:/{split($2,a,"x"); print a[2]}')
-fi
+# Screen size, for the devilspie2 rules only. The GNOME Shell extension does
+# not take positions from here: it gets the window list below and works the
+# positions out itself from the live work area (screen minus top bar and
+# dock), so it follows a change of monitor or resolution on its own.
+SCREEN_W=$(xdpyinfo 2>/dev/null | awk '/dimensions:/{split($2,a,"x"); print a[1]}')
+SCREEN_H=$(xdpyinfo 2>/dev/null | awk '/dimensions:/{split($2,a,"x"); print a[2]}')
 
 if [ -z "$SCREEN_W" ] || [ -z "$SCREEN_H" ]; then
-    echo "Error: could not detect screen size" >&2
-    exit 1
+    if [ "${XDG_SESSION_TYPE:-}" != wayland ]; then
+        echo "Error: could not detect screen size" >&2
+        exit 1
+    fi
+    SCREEN_W=1920   # no XWayland: the Lua file is unused, any size will do
+    SCREEN_H=1080
 fi
 
 TOP_BAR=37
@@ -74,15 +74,20 @@ UTIL_W=$(( SCREEN_W - UTIL_X ))
 [ "$UTIL_W" -lt 400 ] && UTIL_W=400
 UTIL_H=300
 
-# One window: a row in the Lua table and an entry in the JSON.
-JSON_ENTRIES=""
+# One window: a row in the Lua table.
 place() {   # title x y width height
-    local key="[\"$1\"]" title="$1"
-    printf '    %-18s= { %4d, %4d, %4d, %3d},\n' "$key" "$2" "$3" "$4" "$5" >> "$LUA_FILE"
-    title="${title//\\/\\\\}"
-    title="${title//\"/\\\"}"
-    JSON_ENTRIES="$JSON_ENTRIES${JSON_ENTRIES:+,
-}    \"$title\": [$2, $3, $4, $5]"
+    printf '    %-18s= { %4d, %4d, %4d, %3d},\n' "[\"$1\"]" "$2" "$3" "$4" "$5" >> "$LUA_FILE"
+}
+
+# JSON array of the given titles.
+json_list() {
+    local out="" t
+    for t in "$@"; do
+        t="${t//\\/\\\\}"
+        t="${t//\"/\\\"}"
+        out="$out${out:+, }\"$t\""
+    done
+    printf '[%s]' "$out"
 }
 
 # Generate Lua
@@ -101,9 +106,9 @@ for S in "${STATIONS[@]}"; do
 done
 
 # Utilities
+UY=$TOP_BAR
 if [ ${#UTILITIES[@]} -gt 0 ]; then
     echo "    -- Utilities" >> "$LUA_FILE"
-    UY=$TOP_BAR
     for U in "${UTILITIES[@]}"; do
         place "$U" "$UTIL_X" "$UY" "$UTIL_W" "$UTIL_H"
         UY=$(( UY + UTIL_H + ROW_GAP ))
@@ -129,10 +134,21 @@ FOOTER
 
 # Written whole and renamed into place: the extension reloads on any change
 # to the file, and must never read half of it.
-printf '{\n  "windows": {\n%s\n  }\n}\n' "$JSON_ENTRIES" > "$JSON_FILE.tmp" && mv -f "$JSON_FILE.tmp" "$JSON_FILE"
+{
+    printf '{\n'
+    printf '  "station_width": %d,\n' "$WIN_W"
+    printf '  "stations": %s,\n' "$(json_list "${STATIONS[@]}")"
+    printf '  "utilities": %s,\n' "$(json_list ${UTILITIES[@]+"${UTILITIES[@]}"})"
+    printf '  "plots": ["Figure 1"]\n'
+    printf '}\n'
+} > "$JSON_FILE.tmp" && mv -f "$JSON_FILE.tmp" "$JSON_FILE"
 
 echo "Generated $LUA_FILE and $JSON_FILE"
-echo "  Screen: ${SCREEN_W}x${SCREEN_H}, stations: $NUM_STATIONS, row height: ${ROW_H}px, width: ${WIN_W}px"
+if [ "${XDG_SESSION_TYPE:-}" = wayland ]; then
+    echo "  Stations: $NUM_STATIONS, width: ${WIN_W}px, rows sized to the screen by the extension"
+else
+    echo "  Screen: ${SCREEN_W}x${SCREEN_H}, stations: $NUM_STATIONS, row height: ${ROW_H}px, width: ${WIN_W}px"
+fi
 echo "  Stations: ${STATIONS[*]}"
 echo "  Utilities: ${UTILITIES[*]}"
 echo ""

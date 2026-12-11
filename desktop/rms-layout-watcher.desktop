@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=RMS Layout Watcher
 Type=Application
-Exec=bash -c "exec \"$HOME/.config/devilspie2/rms-layout-watcher.sh\""
+Exec=$HOME/.config/devilspie2/rms-layout-watcher.sh
 Hidden=false
 NoDisplay=false
 Icon=preferences-system-windows
